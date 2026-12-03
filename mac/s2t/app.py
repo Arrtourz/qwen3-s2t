@@ -16,7 +16,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     # ever read recording.mode and the flags silently did nothing.
     parser = argparse.ArgumentParser(description="macOS speech-to-text menu bar app")
     parser.add_argument("--model", choices=["0.6b", "1.7b"], help="ASR model variant")
-    parser.add_argument("--backend", choices=["python", "lightweight"], help="ASR backend")
+    parser.add_argument("--backend", choices=["python", "lightweight", "whisper"], help="ASR backend")
     parser.add_argument("--device", choices=["auto", "cpu", "gpu"], help="Compute device")
     return parser
 
@@ -25,7 +25,7 @@ def main(argv: list[str] | None = None) -> None:
     parser = build_arg_parser()
     args = parser.parse_args(argv)
 
-    provider_override = {"python": "qwen3_asr", "lightweight": "qwen_asr_cli"}.get(args.backend)
+    provider_override = {"python": "qwen3_asr", "lightweight": "qwen_asr_cli", "whisper": "faster_whisper"}.get(args.backend)
 
     config_override = os.environ.get("S2T_CONFIG_PATH", "").strip()
     config_path = Path(config_override) if config_override else None

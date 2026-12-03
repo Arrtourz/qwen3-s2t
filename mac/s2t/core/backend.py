@@ -250,7 +250,63 @@ class QwenAsrCliBackend(ASRBackend):
         return completed.stdout.strip()
 
 
+# Config language names -> Whisper language codes. "auto" lets Whisper detect.
+_WHISPER_LANGUAGES = {"english": "en", "chinese": "zh", "mandarin": "zh", "japanese": "ja", "korean": "ko"}
+
+
+@dataclass
+class FasterWhisperBackend(ASRBackend):
+    """Whisper via CTranslate2 (faster-whisper) on CPU, INT8.
+
+    Uses ~0.6-0.9 GB, versus ~2.4 GB for Qwen3-ASR on MPS, and needs no GPU, so
+    none of the MPS cache handling applies. Whisper's own Silero VAD filter
+    trims silence inside each segment before decoding.
+    """
+
+    config: ModelConfig
+
+    def __post_init__(self) -> None:
+        self._model = None
+        self._lock = threading.RLock()  # same contract as Qwen3ASRBackend
+
+    @property
+    def is_loaded(self) -> bool:
+        return self._model is not None
+
+    def load_model(self) -> None:
+        with self._lock:
+            if self._model is not None:
+                return
+            from faster_whisper import WhisperModel
+
+            log.info("Loading Whisper model %s on cpu (int8)", self.config.path_or_id)
+            self._model = WhisperModel(self.config.path_or_id, device="cpu", compute_type="int8")
+
+    def transcribe(self, audio_16k: np.ndarray, language: str | None) -> str:
+        with self._lock:
+            self.load_model()
+            code = _WHISPER_LANGUAGES.get((language or "").strip().lower(), language or None)
+            segments, _info = self._model.transcribe(
+                np.asarray(audio_16k, dtype=np.float32),
+                language=code,
+                beam_size=1,
+                vad_filter=True,
+                vad_parameters=dict(min_silence_duration_ms=300),
+            )
+            return "".join(seg.text for seg in segments).strip()
+
+    def unload(self) -> None:
+        with self._lock:
+            if self._model is None:
+                return
+            self._model = None
+            gc.collect()
+        log.info("Unloaded Whisper model while idle")
+
+
 def build_backend(config: ModelConfig) -> ASRBackend:
+    if config.provider == "faster_whisper":
+        return FasterWhisperBackend(config=config)
     if config.provider == "qwen3_asr":
         return Qwen3ASRBackend(config=config)
     if config.provider == "qwen_asr_cli":

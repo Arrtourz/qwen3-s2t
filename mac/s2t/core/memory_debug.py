@@ -83,9 +83,12 @@ def _mps_memory_mb() -> tuple[float, float]:
     the system. A growing *in_use* means a real tensor leak; a growing gap is
     only the per-shape cache, which release_cached_memory() hands back.
     """
-    try:
-        import torch
+    import sys
 
+    torch = sys.modules.get("torch")  # never import it just to report: ~160 MB
+    if torch is None:
+        return -1.0, -1.0
+    try:
         if not torch.backends.mps.is_available():
             return -1.0, -1.0
         return (

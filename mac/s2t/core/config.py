@@ -24,7 +24,11 @@ DEFAULT_HOTKEY = "none"
 MODEL_PROVIDERS = {
     "qwen3_asr",
     "qwen_asr_cli",
+    "faster_whisper",
 }
+# faster_whisper: path_or_id is a Whisper size ("small", "base", "medium", ...)
+# or a local CTranslate2 model directory.
+DEFAULT_WHISPER_MODEL = "small"
 MODEL_VARIANTS = {
     "0.6b": "Qwen/Qwen3-ASR-0.6B",
     "1.7b": "Qwen/Qwen3-ASR-1.7B",
@@ -344,7 +348,13 @@ def resolve_model_variant(variant: str) -> str:
 
 def normalize_model_config(model: ModelConfig) -> ModelConfig:
     if model.provider not in MODEL_PROVIDERS:
-        raise ConfigError("model.provider must be 'qwen3_asr' or 'qwen_asr_cli'")
+        raise ConfigError("model.provider must be 'qwen3_asr', 'qwen_asr_cli', or 'faster_whisper'")
+    if model.provider == "faster_whisper":
+        # Qwen variants/ids do not apply; anything Qwen-shaped means "use the default".
+        path_or_id = model.path_or_id.strip()
+        if not path_or_id or path_or_id.startswith("Qwen/"):
+            path_or_id = DEFAULT_WHISPER_MODEL
+        return ModelConfig(provider=model.provider, variant="", path_or_id=path_or_id, device="cpu", binary_path="")
 
     variant = model.variant.strip().lower()
     path_or_id = model.path_or_id.strip()

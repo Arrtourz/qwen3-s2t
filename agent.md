@@ -604,3 +604,25 @@ livekit 延迟导入，导入失败时照常录音、不做回声消除。
   已写进 `setup.py` 的 `iconfile`。现有的 `/Applications/s2t.app` 是用 `NSWorkspace.setIcon` 加的**自定义图标**
   （包根目录下的 `Icon\r` 文件），**没有动 Contents**：CDHash 改前改后都是 `ab6e58ff…`，所以麦克风和系统录音权限不用重新授权。
   不要直接替换 Contents 里的 icns：ad-hoc 签名失效后，系统会当成新 app，权限需要重新授予。
+
+# 新增转写引擎 faster_whisper（2026-12-02，用户当前使用）
+
+`model.provider = "faster_whisper"`，`path_or_id = "small"`：faster-whisper（CTranslate2，CPU INT8）负责转写，
+Silero VAD（onnxruntime）负责判断是不是人声。旧引擎 `qwen3_asr` 保留，改配置就能切回去。
+
+**起因**：用户戴着 AirPods 开会时，`Me` 几乎录不到。实测是能量 VAD 的问题：那场会议用户的声音音量中位数只有 0.023
+（平时是 0.05），能量规则（每帧 ≥ 0.045）在音量低于约 0.03 时全部丢弃。把真实录音缩到 RMS 0.01–0.06 测试：
+能量规则在 0.03 以下保留 0/4，**Silero 每个音量都保留 4/4**，两段纯噪声 Silero 判为 0%。
+（另外那场 AirPods 其实没连到这台 Mac 上，Zoom 用的是 MacBook 的麦克风和扬声器。）
+
+| | qwen3_asr | faster_whisper |
+|---|---|---|
+| 空闲内存 | 2157 MB | **271 MB** |
+| 会议中内存 | 2.2–4.6 GB | **294 MB** |
+| 模型加载 | 4–6 s | 0.8 s |
+| 依赖 torch | 是 | 否（app 进程里没有 libtorch） |
+
+- 判定标准：Silero 认定为人声的时长占比 ≥ `voice_min_voiced_ratio`，不看音量。只在 faster_whisper 引擎下启用
+- 语言名会映射成 Whisper 的语言代码（English → en，auto → 自动检测）。**注意：语言设成 English 时，中文会被翻成英文，而且不准**
+- 内存报告不再主动 `import torch`（否则无端多占约 160 MB）
+- 用户配置已切换，原文件备份为 `config.toml.bak-2026-12-02`
