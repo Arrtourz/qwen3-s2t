@@ -26,7 +26,7 @@ from .config import (
 )
 from .memory_debug import MemoryMonitor, enabled_from_env
 from .transcript import TranscriptWriter
-from .voice import is_filler, silero_speech_ratio, voice_metrics
+from .voice import is_filler, voice_metrics
 
 
 log = logging.getLogger(__name__)
@@ -366,9 +366,11 @@ class SpeechToTextController:
             audio, frame_rms=frame_rms, max_zcr=max_zcr, min_voiced_ratio=min_ratio
         )
         if self.config is not None and self.config.model.provider == "faster_whisper":
-            # Whisper + Silero: decide on "is it speech", not loudness.
-            ratio = silero_speech_ratio(audio)
-            ok = ratio >= min_ratio
+            # No pre-filter for Whisper: its built-in Silero VAD (vad_filter)
+            # trims non-speech without judging loudness, so quiet speech is not
+            # lost here. Measured: Whisper small on room noise / silence output
+            # nothing or a lone word, which is_filler() drops.
+            ok = True
         dur = len(audio) / 16000.0
         if not ok:
             log.info(

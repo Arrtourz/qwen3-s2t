@@ -36,16 +36,6 @@ def test_config_file_selects_whisper():
     assert cfg.model.provider == "faster_whisper" and cfg.model.path_or_id == "small"
 
 
-def test_silero_separates_speech_from_silence():
-    from s2t.core.voice import silero_speech_ratio
-    if not SAMPLE.exists():
-        pytest.skip("sample recording not present")
-    speech = _load(SAMPLE)
-    assert silero_speech_ratio(speech) > 0.2
-    assert silero_speech_ratio(speech * 0.02 / np.sqrt(np.mean(speech**2))) > 0.2  # quiet voice still speech
-    assert silero_speech_ratio(np.zeros(SR * 3, np.float32)) == 0.0
-
-
 def test_language_names_map_to_whisper_codes(monkeypatch):
     from s2t.core import backend as b
     seen = {}
@@ -63,15 +53,25 @@ def test_language_names_map_to_whisper_codes(monkeypatch):
     assert seen["language"] is None  # auto-detect
 
 
-def test_controller_uses_silero_gate_for_whisper(monkeypatch):
+def test_controller_does_not_prefilter_for_whisper():
+    # Whisper's own VAD decides; s2t must not drop quiet speech before it.
     import queue
     import s2t.core.controller as ctl
     from s2t.core.config import MeetingConfig
-    calls = []
-    monkeypatch.setattr(ctl, "silero_speech_ratio", lambda a: calls.append(a.size) or 0.9)
     c = ctl.SpeechToTextController.__new__(ctl.SpeechToTextController)
     c.config = types.SimpleNamespace(meeting=MeetingConfig(), model=types.SimpleNamespace(provider="faster_whisper"))
     c._queue = queue.Queue(maxsize=32)
     quiet = (np.sin(np.arange(SR * 2) / 5) * 0.01).astype(np.float32)  # far below the loudness rule
     c._on_segment("me", quiet)
-    assert calls and c._queue.qsize() == 1  # kept: Silero said speech
+    assert c._queue.qsize() == 1
+
+
+def test_qwen_keeps_its_loudness_gate():
+    import queue
+    import s2t.core.controller as ctl
+    from s2t.core.config import MeetingConfig
+    c = ctl.SpeechToTextController.__new__(ctl.SpeechToTextController)
+    c.config = types.SimpleNamespace(meeting=MeetingConfig(), model=types.SimpleNamespace(provider="qwen3_asr"))
+    c._queue = queue.Queue(maxsize=32)
+    c._on_segment("me", (np.sin(np.arange(SR * 2) / 5) * 0.01).astype(np.float32))
+    assert c._queue.qsize() == 0

@@ -622,7 +622,9 @@ Silero VAD（onnxruntime）负责判断是不是人声。旧引擎 `qwen3_asr` �
 | 模型加载 | 4–6 s | 0.8 s |
 | 依赖 torch | 是 | 否（app 进程里没有 libtorch） |
 
-- 判定标准：Silero 认定为人声的时长占比 ≥ `voice_min_voiced_ratio`，不看音量。只在 faster_whisper 引擎下启用
+- **s2t 不再做预过滤**（同日用户决定）：所有片段直接交给 Whisper，由它内置的 Silero VAD（`vad_filter`）剪掉静音。
+  实测 Whisper small 在房间噪声和静音上只会输出空，最多一个单词，后者会被 `is_filler` 丢掉。
+  一开始做过一版"Silero 人声占比 ≥ `voice_min_voiced_ratio`"的预过滤，作用和内置 VAD 重复，已删除。Qwen 引擎仍保留能量门槛
 - 语言名会映射成 Whisper 的语言代码（English → en，auto → 自动检测）。**注意：语言设成 English 时，中文会被翻成英文，而且不准**
 - 内存报告不再主动 `import torch`（否则无端多占约 160 MB）
 - 用户配置已切换，原文件备份为 `config.toml.bak-2026-12-02`

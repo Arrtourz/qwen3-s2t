@@ -90,25 +90,6 @@ def voice_metrics(
     return seg_rms, seg_zcr, voiced_ratio, is_voice
 
 
-def silero_speech_ratio(audio_16k: np.ndarray) -> float:
-    """Fraction of the segment Silero VAD (via faster-whisper, onnxruntime) calls speech.
-
-    Used with the faster_whisper provider instead of the loudness rule above:
-    Silero judges whether it sounds like speech, not how loud it is, so a quiet
-    voice reaching the laptop mic is kept. Measured on real recordings scaled
-    down to RMS 0.01-0.06: Silero kept 4/4 at every level, while the loudness
-    rule kept 0/4 below 0.03 (a quiet meeting measured 0.023); noise-only clips
-    scored 0%. Costs ~30 MB and ~1.4 ms per second of audio.
-    """
-    from faster_whisper.vad import VadOptions, get_speech_timestamps
-
-    audio = np.asarray(audio_16k, dtype=np.float32).reshape(-1)
-    if audio.size == 0:
-        return 0.0
-    spans = get_speech_timestamps(audio, vad_options=VadOptions(min_speech_duration_ms=250, min_silence_duration_ms=300))
-    return sum(span["end"] - span["start"] for span in spans) / audio.size
-
-
 def is_filler(text: str) -> bool:
     """True if the transcript is an ASR filler/hallucination worth dropping.
 
